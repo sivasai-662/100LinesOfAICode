@@ -7,6 +7,14 @@ DANGEROUS_COMMANDS = ["rm -rf /", ":(){ :|:& };:", "dd if=/dev/zero", "mkfs", "f
 
 class TerminalAI:
     def __init__(self, api_key: str = None):
+                if not api_key:
+            print("⚠️  ANTHROPIC_API_KEY not found!")
+            print("")
+            print("Set it with:")
+            print("  export ANTHROPIC_API_KEY=\"your-key\"")
+            print("")
+            print("Get your key: https://console.anthropic.com/")
+            sys.exit(1)
         self.client = Anthropic(api_key=api_key or os.getenv("ANTHROPIC_API_KEY"))
         self.os_info = f"{platform.system()} {platform.release()}"
 
@@ -32,27 +40,43 @@ EXPLANATION: <what it does>
 RISKS: <any warnings or "None">
 """
 
-        response = self.client.messages.create(
-            model="claude-3-5-sonnet-20241022",
-            max_tokens=1024,
-            messages=[{"role": "user", "content": prompt}]
-        )
+        # Network error handling with retry logic
+        max_retries = 3
+        retry_count = 0
+        
+        while retry_count < max_retries:
+            try:
+            response = self.client.messages.create(
+                model="claude-3-5-sonnet-20241022",
+                max_tokens=1024,
+                messages=[{"role": "user", "content": prompt}]
+            )
 
-        content = response.content[0].text
-        lines = content.split('\n')
+                break
+            except Exception as e:
+                retry_count += 1
+                if retry_count >= max_retries:
+                    print(f"❌ API Error. Retrying...")
+                    return {"error": f"❌ API Error: {str(e)}. Please check your connection and try again."}
+                else:
+                    print(f"❌ API Error: {str(e)}")
+                    return {"error": f"❌ API Error: {str(e)}"}
+        
+                    content = response.content[0].text
+            lines = content.split('\n')
 
-        command, explanation, risks = "", "", "None"
-        for line in lines:
-            if line.startswith("COMMAND:"):
-                command = line.replace("COMMAND:", "").strip()
-            elif line.startswith("EXPLANATION:"):
-                explanation = line.replace("EXPLANATION:", "").strip()
-            elif line.startswith("RISKS:"):
-                risks = line.replace("RISKS:", "").strip()
+            command, explanation, risks = "", "", "None"
+            for line in lines:
+                    if line.startswith("COMMAND:"):
+                            command = line.replace("COMMAND:", "").strip()
+                    elif line.startswith("EXPLANATION:"):
+                            explanation = line.replace("EXPLANATION:", "").strip()
+                    elif line.startswith("RISKS:"):
+                            risks = line.replace("RISKS:", "").strip()
 
-        if not command:
-            command = lines[0].strip()
-            explanation = " ".join(lines[1:]).strip()
+            if not command:
+                    command = lines[0].strip()
+                    explanation = " ".join(lines[1:]).strip()
 
         is_dangerous = any(dangerous in command.lower() for dangerous in DANGEROUS_COMMANDS)
         if safe_mode and is_dangerous:
@@ -86,6 +110,11 @@ RISKS: <any warnings or "None">
         while True:
             try:
                 user_input = input("💭 What do you want to do? ").strip()
+                            
+            # Handle empty input
+            if not user_input.strip():
+                print("⚠️  Please describe what you'd like to do!")
+                continue
 
                 if user_input.lower() in ['exit', 'quit']:
                     print("👋 Goodbye!")
